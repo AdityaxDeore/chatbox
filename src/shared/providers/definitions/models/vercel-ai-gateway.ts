@@ -1,5 +1,7 @@
 import { createGatewayProvider } from '@ai-sdk/gateway'
+import type { ModelMessage } from 'ai'
 import AbstractAISDKModel from '../../../models/abstract-ai-sdk'
+import { applyAnthropicCacheBreakpoints } from '../../../models/anthropic-cache'
 import { createFetchWithProxy } from '../../../models/utils/fetch-proxy'
 import type { ProviderModelInfo } from '../../../types'
 import type { ModelDependencies } from '../../../types/adapters'
@@ -44,6 +46,13 @@ export default class VercelAIGateway extends AbstractAISDKModel {
   protected getChatModel() {
     const provider = this.getProvider()
     return provider.languageModel(this.options.model.modelId)
+  }
+
+  // AI Gateway forwards Anthropic requests unchanged, and Anthropic only caches prompts
+  // at explicit cache_control breakpoints.
+  protected override prepareRequestMessages(messages: ModelMessage[]): ModelMessage[] {
+    if (!this.options.model.modelId.startsWith('anthropic/')) return messages
+    return applyAnthropicCacheBreakpoints(messages)
   }
 
   public async listModels(): Promise<ProviderModelInfo[]> {
