@@ -647,6 +647,9 @@ export const SettingsSchema = GlobalSessionSettingsSchema.extend({
   // can override it via SessionSettingsSchema.pauseOnToolCallLimit.
   pauseOnToolCallLimit: z.boolean().default(true),
 
+  // Seconds an unanswered approval waits before it is denied; 0 waits until the user answers.
+  approvalResponseTimeoutSeconds: z.number().int().min(0).default(45),
+
   autoLaunch: z.boolean().default(false),
   autoUpdate: z.boolean().default(true), // 是否自动检查更新
   betaUpdate: z.boolean().default(false), // 是否自动检查 beta 更新

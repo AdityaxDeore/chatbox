@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { isApprovalPauseReason, listPendingApprovalToolCalls, listPendingPauseInteractions } from './message-approval'
+import {
+  APPROVAL_RESPONSE_TIMEOUT_MS,
+  getApprovalResponseTimeoutMs,
+  isApprovalPauseReason,
+  listPendingApprovalToolCalls,
+  listPendingPauseInteractions,
+} from './message-approval'
 import type { Message, MessageToolCallPart } from './types'
 
 type TestMessage = Pick<Message, 'id' | 'contentParts'>
@@ -187,5 +193,25 @@ describe('listPendingPauseInteractions', () => {
     ]
     expect(listPendingPauseInteractions(messages)).toEqual([])
     expect(listPendingPauseInteractions(messages)).toBe(listPendingPauseInteractions(messages))
+  })
+})
+
+describe('getApprovalResponseTimeoutMs', () => {
+  it('keeps the default timeout when no choice is saved', () => {
+    expect(getApprovalResponseTimeoutMs(undefined)).toBe(APPROVAL_RESPONSE_TIMEOUT_MS)
+  })
+
+  it('converts the chosen seconds', () => {
+    expect(getApprovalResponseTimeoutMs(30)).toBe(30_000)
+    expect(getApprovalResponseTimeoutMs(600)).toBe(600_000)
+  })
+
+  it('waits indefinitely for 0', () => {
+    expect(getApprovalResponseTimeoutMs(0)).toBeNull()
+  })
+
+  it('falls back to the default for invalid values', () => {
+    expect(getApprovalResponseTimeoutMs(-5)).toBe(APPROVAL_RESPONSE_TIMEOUT_MS)
+    expect(getApprovalResponseTimeoutMs(Number.NaN)).toBe(APPROVAL_RESPONSE_TIMEOUT_MS)
   })
 })

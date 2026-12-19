@@ -3650,13 +3650,13 @@ describe('GenerationService', () => {
           success: false,
           exitCode: null,
           stdout: '',
-          stderr: 'Command not run. Automatically denied: no user response within 45 seconds.',
+          stderr: 'Command not run. Automatically denied: the approval timed out with no user response.',
         },
       }),
       expect.objectContaining({
         toolCallId: 'tool-2',
         state: 'error',
-        result: { error: 'Automatically denied: no user response within 45 seconds.' },
+        result: { error: 'Automatically denied: the approval timed out with no user response.' },
       }),
       expect.objectContaining({ toolCallId: 'tool-3', state: 'paused' }),
     ])

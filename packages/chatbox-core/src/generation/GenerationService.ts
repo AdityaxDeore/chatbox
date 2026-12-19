@@ -26,7 +26,7 @@ import { isAutoCompactionEnabled, type RequestOverheadTokens } from '../applicat
 import type { CompactionServiceResult, GenerationCompactionRequest } from '../application/context/compaction-types'
 import type { GenerationSegmentSplitWriter } from '../application/session/generation-segment-split'
 import type { CompactionBudget } from '../application/token-estimation/math'
-import { APPROVAL_RESPONSE_TIMEOUT_MS, type ApprovalDenyReason, type ApprovalPauseReason } from '../message-approval'
+import type { ApprovalDenyReason, ApprovalPauseReason } from '../message-approval'
 import type {
   AnalyticsPort,
   AttachmentContentPort,
@@ -88,7 +88,8 @@ import { withToolOutputBudgets } from './tool-output-budget'
 const STREAM_PERSIST_INTERVAL_MS = 2_000
 const CONTEXT_READ_ATTEMPTS = 3
 
-const APPROVAL_TIMEOUT_DENIAL = `Automatically denied: no user response within ${APPROVAL_RESPONSE_TIMEOUT_MS / 1000} seconds.`
+// The timeout is a user setting, so the denial does not name a duration.
+const APPROVAL_TIMEOUT_DENIAL = 'Automatically denied: the approval timed out with no user response.'
 
 function buildDeniedApprovalResult(type: ApprovalPauseReason['type'], denyReason: ApprovalDenyReason) {
   const timedOut = denyReason === 'timeout'

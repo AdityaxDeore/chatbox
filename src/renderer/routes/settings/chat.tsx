@@ -1,4 +1,5 @@
-import { Button, Chip, Group, SegmentedControl, Text, Textarea } from '@mantine/core'
+import { APPROVAL_RESPONSE_TIMEOUT_CHOICES_SECONDS, APPROVAL_RESPONSE_TIMEOUT_MS } from '@chatbox/core/message-approval'
+import { Button, Chip, Group, SegmentedControl, Select, Text, Textarea } from '@mantine/core'
 import { TestId } from '@shared/automation/testids'
 import { getDefaultPrompt } from '@shared/defaults'
 import type { Settings } from '@shared/types'
@@ -239,6 +240,32 @@ export function RouteComponent() {
           )}
           checked={settings.pauseOnToolCallLimit ?? true}
           onChange={(checked) => setSettings({ pauseOnToolCallLimit: checked })}
+        />
+        <SettingRow
+          settingId="approval-response-timeout"
+          label={t('Approval timeout')}
+          description={t(
+            'Approval requests with no response are denied after this long. Choose Wait indefinitely to keep them until you answer.'
+          )}
+          control={(fieldId) => (
+            <Select
+              id={fieldId}
+              w={160}
+              allowDeselect={false}
+              comboboxProps={{ withinPortal: true, withArrow: true }}
+              data={APPROVAL_RESPONSE_TIMEOUT_CHOICES_SECONDS.map((seconds) => ({
+                value: String(seconds),
+                label:
+                  seconds === 0
+                    ? t('Wait indefinitely')
+                    : seconds < 60
+                      ? t('{{count}} seconds', { count: seconds })
+                      : t('{{count}} minutes', { count: seconds / 60 }),
+              }))}
+              value={String(settings.approvalResponseTimeoutSeconds ?? APPROVAL_RESPONSE_TIMEOUT_MS / 1000)}
+              onChange={(value) => value !== null && setSettings({ approvalResponseTimeoutSeconds: Number(value) })}
+            />
+          )}
         />
         <SettingSwitchRow
           settingId="spell-check"

@@ -54,6 +54,7 @@ export function createDefaultSettings(): Settings {
     autoCompaction: true,
     compactionThreshold: 0.75,
     pauseOnToolCallLimit: true,
+    approvalResponseTimeoutSeconds: 45,
     autoLaunch: false,
     autoUpdate: true,
     betaUpdate: false,

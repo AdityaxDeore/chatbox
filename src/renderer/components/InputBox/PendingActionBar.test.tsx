@@ -8,7 +8,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const rowReads = vi.hoisted(() => ({ message: undefined as Message | undefined }))
-const settings = vi.hoisted(() => ({ licenseKey: 'license-a', language: 'en' }))
+const settings = vi.hoisted(() => ({
+  licenseKey: 'license-a',
+  language: 'en',
+  approvalResponseTimeoutSeconds: undefined as number | undefined,
+}))
 vi.mock('@/stores/settingsStore', () => ({
   useSettingsStore: (selector: (state: typeof settings) => unknown) => selector(settings),
 }))
@@ -775,6 +779,7 @@ describe('PendingActionBar', () => {
   describe('approval countdown', () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+      settings.approvalResponseTimeoutSeconds = undefined
     })
 
     function elapse(ms: number) {
@@ -812,6 +817,30 @@ describe('PendingActionBar', () => {
       expect(currentGenerationService.stopPausedToolCall).toHaveBeenCalledWith('session-1', 'msg-1', 'tc-file', {
         denyReason: 'timeout',
       })
+    })
+
+    it('waits for the response timeout chosen in settings', () => {
+      settings.approvalResponseTimeoutSeconds = 120
+      renderBar(makeSession([commandApproval]))
+
+      elapse(APPROVAL_RESPONSE_TIMEOUT_MS + 1_000)
+      expect(screen.queryByTestId(TestId.toolCall.actionBarCountdown)).toBeNull()
+      expect(currentGenerationService.stopPausedToolCall).not.toHaveBeenCalled()
+
+      elapse(120_000 - APPROVAL_RESPONSE_TIMEOUT_MS - 1_000)
+      expect(currentGenerationService.stopPausedToolCall).toHaveBeenCalledWith('session-1', 'msg-1', 'tc-cmd', {
+        denyReason: 'timeout',
+      })
+    })
+
+    it('keeps an approval waiting when the timeout is set to wait indefinitely', () => {
+      settings.approvalResponseTimeoutSeconds = 0
+      renderBar(makeSession([commandApproval]))
+
+      elapse(60 * 60 * 1000)
+      expect(screen.queryByTestId(TestId.toolCall.actionBarCountdown)).toBeNull()
+      expect(currentGenerationService.stopPausedToolCall).not.toHaveBeenCalled()
+      expect(screen.getByTestId(TestId.toolCall.deny)).toBeTruthy()
     })
 
     it('never times out a tool-call-limit pause', () => {

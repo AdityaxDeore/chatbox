@@ -173,6 +173,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     label: 'Pause after every {{count}} steps',
     labelOptions: { count: MAX_TOOL_CALLS_BEFORE_CONFIRMATION },
   },
+  { page: 'chat', id: 'approval-response-timeout', label: 'Approval timeout' },
   { page: 'chat', id: 'spell-check', label: 'Spell Check' },
   { page: 'chat', id: 'paste-long-text', label: 'Paste long text as a file' },
   { page: 'chat', id: 'inject-metadata', label: 'Inject default metadata' },

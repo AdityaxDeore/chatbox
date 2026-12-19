@@ -5,8 +5,21 @@ import type { Message, MessageToolCallPart } from './types'
 // orchestration resume batches, the approval card UI) must route through this module
 // so a new approval pause type only ever needs to be added here.
 
-/** An approval with no user response for this long is denied automatically. */
+/** By default, an approval with no user response for this long is denied automatically. */
 export const APPROVAL_RESPONSE_TIMEOUT_MS = 45_000
+
+/** Response timeouts offered in settings, in seconds. 0 keeps the approval waiting until the user answers. */
+export const APPROVAL_RESPONSE_TIMEOUT_CHOICES_SECONDS = [30, 45, 60, 120, 300, 600, 0] as const
+
+/**
+ * The response timeout the user chose in milliseconds, or null when approvals wait indefinitely.
+ * A missing or invalid setting keeps the default.
+ */
+export function getApprovalResponseTimeoutMs(seconds: number | undefined): number | null {
+  if (seconds === 0) return null
+  if (seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return APPROVAL_RESPONSE_TIMEOUT_MS
+  return seconds * 1000
+}
 
 /** Why a paused approval is being denied: an explicit click or the response timeout. */
 export type ApprovalDenyReason = 'user' | 'timeout'

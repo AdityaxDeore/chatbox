@@ -2,6 +2,7 @@ import {
   APPROVAL_RESPONSE_TIMEOUT_MS,
   type ApprovalDenyReason,
   type ApprovalPauseReason,
+  getApprovalResponseTimeoutMs,
   listPendingPauseInteractions,
   type PendingPauseInteraction,
 } from '@chatbox/core/message-approval'
@@ -369,9 +370,15 @@ type ApprovalCountdown = { remainingMs: number; paused: boolean }
  * Time left before an unanswered approval is denied. Counts only while `running`
  * and restarts at the full timeout whenever `key` (the displayed decision) changes.
  */
-function useApprovalCountdown(key: string | undefined, running: boolean, onExpire: () => void): number {
-  const [state, setState] = useState({ key, remainingMs: APPROVAL_RESPONSE_TIMEOUT_MS })
-  const remainingMs = state.key === key ? state.remainingMs : APPROVAL_RESPONSE_TIMEOUT_MS
+function useApprovalCountdown(
+  key: string | undefined,
+  running: boolean,
+  timeoutMs: number,
+  onExpire: () => void
+): number {
+  const [state, setState] = useState({ key, remainingMs: timeoutMs })
+  // A shorter timeout chosen while a countdown runs takes effect at once.
+  const remainingMs = state.key === key ? Math.min(state.remainingMs, timeoutMs) : timeoutMs
 
   useEffect(() => {
     if (!running) return
@@ -382,11 +389,11 @@ function useApprovalCountdown(key: string | undefined, running: boolean, onExpir
       last = now
       setState((prev) => ({
         key,
-        remainingMs: Math.max(0, (prev.key === key ? prev.remainingMs : APPROVAL_RESPONSE_TIMEOUT_MS) - elapsed),
+        remainingMs: Math.max(0, (prev.key === key ? Math.min(prev.remainingMs, timeoutMs) : timeoutMs) - elapsed),
       }))
     }, APPROVAL_COUNTDOWN_TICK_MS)
     return () => window.clearInterval(timer)
-  }, [key, running])
+  }, [key, running, timeoutMs])
 
   const onExpireRef = useRef(onExpire)
   onExpireRef.current = onExpire
@@ -419,7 +426,7 @@ const CountdownHint: FC<{ countdown: ApprovalCountdown }> = ({ countdown }) => {
 }
 
 /** 2px line along the bottom edge that drains as the approval timeout runs out. */
-const CountdownLine: FC<{ remainingMs: number }> = ({ remainingMs }) => {
+const CountdownLine: FC<{ remainingMs: number; timeoutMs: number }> = ({ remainingMs, timeoutMs }) => {
   const urgent = remainingMs <= APPROVAL_COUNTDOWN_URGENT_MS
   return (
     <Box
@@ -432,7 +439,7 @@ const CountdownLine: FC<{ remainingMs: number }> = ({ remainingMs }) => {
         style={{
           height: 2,
           borderRadius: '0 2px 2px 0',
-          width: `${(remainingMs / APPROVAL_RESPONSE_TIMEOUT_MS) * 100}%`,
+          width: `${(remainingMs / timeoutMs) * 100}%`,
           backgroundColor: urgent ? 'var(--chatbox-tint-error)' : 'var(--chatbox-tint-warning)',
           transition: `width ${APPROVAL_COUNTDOWN_TICK_MS}ms linear, background-color 200ms ease`,
         }}
@@ -640,10 +647,16 @@ const PendingActionBarContent: FC<PendingActionContentProps> = ({ sessionId, mes
   const [expandedExplanationKey, setExpandedExplanationKey] = useState<string | null>(null)
   const isExplanationExpanded = currentKey !== undefined && expandedExplanationKey === currentKey
   const isActing = acting?.interactionKey === currentKey
-  const hasCountdown = current?.kind === 'approval'
+  // Null when the user chose to keep approvals waiting until they answer.
+  const approvalTimeoutMs = getApprovalResponseTimeoutMs(
+    useSettingsStore((state) => state.approvalResponseTimeoutSeconds)
+  )
+  const hasCountdown = current?.kind === 'approval' && approvalTimeoutMs !== null
+  const countdownTimeoutMs = approvalTimeoutMs ?? APPROVAL_RESPONSE_TIMEOUT_MS
   const countdownRemainingMs = useApprovalCountdown(
     currentKey,
     hasCountdown && !isExplanationExpanded && !isActing && !imageQuotaUnavailable,
+    countdownTimeoutMs,
     () => {
       if (current?.kind === 'approval') runAction(current, 'deny', 'timeout')
     }
@@ -745,7 +758,9 @@ const PendingActionBarContent: FC<PendingActionContentProps> = ({ sessionId, mes
       )}
       style={INPUT_SURFACE_STYLE}
     >
-      {hasCountdown && <CountdownLine key={currentKey} remainingMs={countdownRemainingMs} />}
+      {hasCountdown && (
+        <CountdownLine key={currentKey} remainingMs={countdownRemainingMs} timeoutMs={countdownTimeoutMs} />
+      )}
 
       {resolveFlash && (
         <Box
