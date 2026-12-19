@@ -6,6 +6,7 @@ import { getTokenizerType } from '@shared/token-estimation/tokenizer'
 import type { LoggerPort, SettingsRepositoryPort } from '../../ports'
 import type { SessionContextRepositoryPort, SessionContextSource } from '../../ports/session-context-source'
 import type { SessionHeaderRead } from '../../ports/session-row-repository'
+import { SessionRowConflictError } from '../../ports/session-row-store'
 import type { SessionCompactionOperation } from '../../ports/session-structure-command'
 import type { Message, SessionHeader, SessionSettings, Settings } from '../../types'
 import { type CompactionBudget, estimateTokensBySampling, shouldCompactAtTokens } from '../token-estimation/math'
@@ -21,6 +22,9 @@ import type {
   CompactionRunOptions,
   CompactionServiceResult,
 } from './compaction-types'
+
+/** Revision conflicts tolerated while reading the history to summarize, before the run fails. */
+const MAX_SOURCE_READ_CONFLICTS = 3
 
 export interface CompactionSessionPort extends SessionContextRepositoryPort {
   getSessionHeader(sessionId: string): Promise<SessionHeaderRead | null>
@@ -299,11 +303,29 @@ export class CompactionService {
           ...(request.kind === 'generation' ? { targetMessageId: request.targetMessageId } : {}),
           ...(request.kind === 'targeted' ? { targetMessageId: request.targetMessageId, includeTarget: true } : {}),
         }
-        const source =
-          request.kind === 'targeted'
-            ? // A target deleted or moved since the user picked it cannot be read on its path.
-              await this.options.sessions.getSessionContextSource(sourceRequest).catch(() => undefined)
-            : await this.options.sessions.getSessionContextSource(sourceRequest)
+        let source: SessionContextSource | null | undefined
+        for (let conflicts = 0; ; conflicts += 1) {
+          try {
+            source = await this.options.sessions.getSessionContextSource(sourceRequest)
+            break
+          } catch (error) {
+            if (error instanceof SessionRowConflictError && conflicts < MAX_SOURCE_READ_CONFLICTS) {
+              // Another writer (message persistence, a mid-run checkpoint) committed between the header read
+              // and this revision-fenced read. Nothing was planned yet, so read again at the new revision.
+              const current = await this.options.sessions.getSessionHeader(sessionId)
+              if (!current) return this.failure('session_not_found', 'Session not found')
+              revision = current.revision
+              sourceRequest.expectedRevision = revision
+              continue
+            }
+            // A target deleted or moved since the user picked it cannot be read on its path.
+            if (request.kind === 'targeted') {
+              source = undefined
+              break
+            }
+            throw error
+          }
+        }
         if (source === undefined) return { status: 'skipped', reason: 'stale_path' }
         if (!source) return this.failure('session_not_found', 'Session not found')
 

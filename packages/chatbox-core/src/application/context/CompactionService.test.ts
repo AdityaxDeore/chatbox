@@ -34,6 +34,8 @@ function createHarness(
     compactionPrompt?: string
     autoCompaction?: boolean
     beforeUpdate?: (session: Session) => Session
+    /** Context reads that another writer commits ahead of, moving the revision the read is fenced on. */
+    concurrentWritesBeforeRead?: number
     logger?: LoggerPort
     messages?: Message[]
     progress?: CompactionProgress
@@ -100,12 +102,17 @@ function createHarness(
     return repository.getSessionHeader(session.id)
   })
   let summarySequence = 0
+  let concurrentWritesBeforeRead = options.concurrentWritesBeforeRead ?? 0
   const service = new CompactionService({
     progress: options.progress,
     sessions: {
       getSessionHeader: getSession,
       async getSessionContextSource(request) {
         if (request.expectedRevision === undefined) await getSession()
+        else if (concurrentWritesBeforeRead > 0) {
+          concurrentWritesBeforeRead -= 1
+          await seedFixture()
+        }
         return repository.getSessionContextSource(request)
       },
       getSessionSettings: () => Promise.resolve(sessionSettings),
@@ -198,6 +205,35 @@ describe('CompactionService', () => {
     })
     expect(harness.session.compactionPoints).toBeUndefined()
     expect(harness.session.messages.some((message) => message.isSummary)).toBe(false)
+    expect(harness.service.isInProgress('session-1')).toBe(false)
+  })
+
+  test.each(['manual', 'generation'] as const)(
+    're-reads a %s compaction source when another write moves the revision first',
+    async (kind) => {
+      const harness = createHarness({ concurrentWritesBeforeRead: 2 })
+      Object.assign(harness.session.messages[2], {
+        generating: true,
+        contentParts: [{ type: 'tool-call', state: 'call', toolCallId: 'current-tool', toolName: 'search', args: {} }],
+      })
+      const result = await harness.service.run(
+        'session-1',
+        kind === 'manual' ? { kind } : { kind, targetMessageId: 'assistant', retainedToolCallId: 'current-tool' }
+      )
+      expect(result).toMatchObject({ status: 'compacted', summary: 'Final summary' })
+      expect(harness.generate).toHaveBeenCalledOnce()
+      expect(harness.session.messages.some((message) => message.isSummary)).toBe(true)
+    }
+  )
+
+  test('fails without a summary when the revision keeps moving under the source read', async () => {
+    const harness = createHarness({ concurrentWritesBeforeRead: 10 })
+    const result = await harness.service.run('session-1', { kind: 'manual' })
+    expect(result).toMatchObject({
+      status: 'failed',
+      failure: { code: 'update_failed', cause: { name: 'SessionRowConflictError' } },
+    })
+    expect(harness.generate).not.toHaveBeenCalled()
     expect(harness.service.isInProgress('session-1')).toBe(false)
   })
 
